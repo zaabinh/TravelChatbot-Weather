@@ -1,0 +1,9 @@
+/.cache.sqlite
+/__pycache__
+/.venv
+/temp
+.pytest_cache
+__pycache__
+
+*.pkl
+*.json
