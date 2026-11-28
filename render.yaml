@@ -11,9 +11,9 @@ services:
       - key: LLM_API_KEY
         sync: false
       - key: LLM_BASE_URL
-        value: https://mkp-api.fptcloud.com/v1
+        value: https://generativelanguage.googleapis.com/v1beta/openai/
       - key: LLM_MODEL
-        value: Qwen2.5-VL-7B-Instruct
+        value: gemini-flash-lite-latest
       - key: MODEL_DIR
         value: models/v1
       - key: MAX_CONCURRENT_INFERENCE

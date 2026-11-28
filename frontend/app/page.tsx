@@ -2,7 +2,7 @@
 import { useRef, useState } from "react";
 import { api, ApiError, Advisory, AdvisoryResponse, Forecast, ForecastRequest } from "@/lib/api";
 import { useBackend } from "@/lib/useBackend";
-import Intro from "@/components/Intro";
+import Intro, { About } from "@/components/Intro";
 import ForecastForm from "@/components/ForecastForm";
 import Results, { ResultsSkeleton } from "@/components/Results";
 import AdvisoryPanel from "@/components/AdvisoryPanel";
@@ -56,27 +56,28 @@ export default function Home() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-8 px-4 py-10">
+    <main className="mx-auto max-w-6xl space-y-10 px-5 py-8 sm:px-8 sm:py-10">
+      <Intro />
+
       {(status === "connecting" || status === "waking") && (
-        <div role="status" className="rounded-md bg-sky-50 p-3 text-sm text-sky-900">
+        <div role="status" className="flex items-start gap-3 rounded-xl bg-rain-tint p-4 text-sm text-ink">
+          <span aria-hidden className="mt-1.5 h-2 w-2 shrink-0 animate-pulse rounded-full bg-rain" />
           {status === "waking"
             ? "Waking up the free-tier backend and loading the models. This can take 2-3 minutes after a period of inactivity. Retrying automatically..."
             : "Connecting to the API..."}
         </div>
       )}
       {status === "error" && (
-        <div role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-800">
+        <div role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-800">
           Could not load the backend: {error} <button className="link" onClick={retry}>Retry</button>
         </div>
       )}
-
-      <Intro model={model} loading={status !== "error" && !model} />
 
       {model && <ForecastForm locations={locations} model={model} loading={loading} onSubmit={generate} />}
 
       {loading && <ResultsSkeleton />}
       {fError && (
-        <div role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-800">
+        <div role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-800">
           Forecast failed: {fError}{" "}
           <button className="link" onClick={() => last.current && generate(last.current)}>Retry</button>
         </div>
@@ -87,6 +88,7 @@ export default function Home() {
       )}
 
       <Transparency f={forecast} advisoryMs={advMs} />
-    </div>
+      <About model={model} loading={status !== "error" && !model} />
+    </main>
   );
 }

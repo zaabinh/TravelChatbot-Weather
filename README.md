@@ -172,9 +172,9 @@ Errors use `{"error": {"code", "message"}}`. The service rate-limits per client 
 ## Deployment
 
 **Backend on Render (free plan):** create a Blueprint from this repository (`render.yaml`, Docker runtime,
-health check `/health`). Set `LLM_API_KEY` in the dashboard to enable the LLM advisory. `render.yaml` uses FPT AI
-Marketplace (`Qwen2.5-VL-7B-Instruct` at `https://mkp-api.fptcloud.com/v1`); any OpenAI-compatible endpoint works by
-changing `LLM_BASE_URL` and `LLM_MODEL`. Without a key the advisory is rule-based.
+health check `/health`). Set `LLM_API_KEY` in the dashboard to enable the LLM advisory. The default provider is Google Gemini
+(`gemini-flash-lite-latest` through its OpenAI-compatible endpoint; free key from Google AI Studio); any OpenAI-compatible
+endpoint works by changing `LLM_BASE_URL` and `LLM_MODEL`. Without a key the advisory is rule-based.
 
 **Frontend on Vercel:** import the repository with root directory `frontend`. `frontend/.env.production` points the
 build at `https://travelgo-weather-api.onrender.com`. The API allows the origin

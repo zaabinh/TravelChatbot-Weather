@@ -31,35 +31,40 @@ export default function ForecastForm({ locations, model, loading, onSubmit }: Pr
     onSubmit({ location, mode, days, ...(mode === "backtest" ? { issue_date: issue } : {}) });
   };
 
+  const seg = (on: boolean) =>
+    `cursor-pointer rounded-md px-3 py-1.5 text-sm font-medium transition-colors focus-within:ring-2 focus-within:ring-jade ${
+      on ? "bg-white text-ink shadow-sm" : "text-ink-soft hover:text-ink"}`;
+
   return (
-    <form onSubmit={submit} className="card space-y-4" aria-labelledby="form-h">
-      <h2 id="form-h" className="text-lg font-semibold">Forecast</h2>
+    <form onSubmit={submit} className="panel space-y-6" aria-labelledby="form-h">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <h2 id="form-h" className="h2">Plan a forecast</h2>
+        <fieldset>
+          <legend className="sr-only">Mode</legend>
+          <div className="inline-flex rounded-lg bg-mist p-1" role="radiogroup">
+            {(["live", "backtest"] as const).map((m) => (
+              <label key={m} className={seg(mode === m)}>
+                <input type="radio" className="sr-only" name="mode" checked={mode === m} onChange={() => setMode(m)} />
+                {m === "live" ? "Live forecast" : "Backtest 2025"}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      </div>
+      <p className="-mt-3 text-sm text-ink-soft">
+        {mode === "live"
+          ? "Uses the latest observations and forecasts the coming days."
+          : "Replays a past date and puts each prediction next to what actually happened."}
+      </p>
 
-      <fieldset>
-        <legend className="label">Mode</legend>
-        <div className="inline-flex rounded-md border border-slate-300 p-0.5" role="radiogroup">
-          {(["live", "backtest"] as const).map((m) => (
-            <label key={m} className={`cursor-pointer rounded px-3 py-1.5 text-sm focus-within:ring-2 ${mode === m ? "bg-sky-600 text-white" : "text-slate-700"}`}>
-              <input type="radio" className="sr-only" name="mode" checked={mode === m} onChange={() => setMode(m)} />
-              {m === "live" ? "Live forecast" : "Historical backtest (2025)"}
-            </label>
-          ))}
-        </div>
-        <p className="mt-1 text-xs text-slate-500">
-          {mode === "live"
-            ? "Fetches recent observations and forecasts the coming days."
-            : "Replays a past issue date; predictions are compared with what actually happened."}
-        </p>
-      </fieldset>
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div className="sm:col-span-2">
+      <div className="grid gap-6 md:grid-cols-[1.3fr_1fr]">
+        <div>
           <label htmlFor="loc-search" className="label">Destination</label>
           <input
             id="loc-search"
             type="search"
             className="input"
-            placeholder={`Search ${locations.length} locations...`}
+            placeholder={`Search ${locations.length} provinces, e.g. Da Lat or Hue`}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -67,28 +72,34 @@ export default function ForecastForm({ locations, model, loading, onSubmit }: Pr
           <select
             id="loc"
             className="input mt-2"
-            size={5}
+            size={6}
             required
             value={location}
             onChange={(e) => setLocation(e.target.value)}
           >
             {matches.map((l) => (
-              <option key={l.name} value={l.name}>{l.name} ({l.terrain}, {l.climate_zone})</option>
+              <option key={l.name} value={l.name}>{l.name} ({l.terrain}, {l.climate_zone.replace(/_/g, " ")})</option>
             ))}
           </select>
-          {matches.length === 0 && <p className="mt-1 text-xs text-slate-500">No matching location.</p>}
+          {matches.length === 0 && <p className="mt-1 text-xs text-ink-faint">No matching province.</p>}
         </div>
 
-        <div className="space-y-4">
-          <div>
-            <label htmlFor="days" className="label">Days</label>
-            <select id="days" className="input" value={days} onChange={(e) => setDays(Number(e.target.value))}>
-              {model.supported_horizons.map((h) => <option key={h} value={h}>{h}</option>)}
-            </select>
-          </div>
+        <div className="space-y-6">
+          <fieldset>
+            <legend className="label">Days ahead</legend>
+            <div className="flex flex-wrap gap-1.5 rounded-lg bg-mist p-1" role="radiogroup">
+              {model.supported_horizons.map((h) => (
+                <label key={h} className={`${seg(days === h)} num min-w-9 text-center`}>
+                  <input type="radio" className="sr-only" name="days" checked={days === h} onChange={() => setDays(h)} />
+                  {h}
+                </label>
+              ))}
+            </div>
+            {days > 3 && <p className="mt-1.5 text-xs text-ink-faint">Days 4 to 7 are close to seasonal averages.</p>}
+          </fieldset>
           {mode === "backtest" && (
             <div>
-              <label htmlFor="issue" className="label">Issue date</label>
+              <label htmlFor="issue" className="label">Forecast issued on</label>
               <input
                 id="issue"
                 type="date"
@@ -99,17 +110,16 @@ export default function ForecastForm({ locations, model, loading, onSubmit }: Pr
                 value={issue}
                 onChange={(e) => setIssue(e.target.value)}
               />
-              <p className="mt-1 text-xs text-slate-500">
-                {model.backtest_window.start} to {lastIssue} (for {days}-day forecasts)
+              <p className="mt-1.5 text-xs text-ink-faint">
+                {model.backtest_window.start} to {lastIssue} for a {days}-day forecast
               </p>
             </div>
           )}
+          <button type="submit" className="btn w-full" disabled={loading || !location}>
+            {loading ? "Forecasting..." : location ? `Forecast ${location}` : "Choose a destination"}
+          </button>
         </div>
       </div>
-
-      <button type="submit" className="btn" disabled={loading || !location}>
-        {loading ? "Generating..." : "Generate Forecast"}
-      </button>
     </form>
   );
 }

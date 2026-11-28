@@ -9,7 +9,7 @@ class Settings:
     allowed_origins: tuple = ("http://localhost:3000",)
     llm_api_key: str = ""
     llm_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
-    llm_model: str = "gemini-2.5-flash"
+    llm_model: str = "gemini-flash-lite-latest"
     llm_timeout_s: float = 15.0
     rate_limit_per_min: int = 30
     history_ttl_s: int = 3600

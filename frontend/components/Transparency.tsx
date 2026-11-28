@@ -15,28 +15,28 @@ export default function Transparency({ f, advisoryMs }: { f: Forecast | null; ad
       ]
     : [];
   return (
-    <section className="card" aria-labelledby="eng-h">
-      <h2 id="eng-h" className="text-lg font-semibold">Engineering transparency</h2>
-      <ol className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+    <section className="panel" aria-labelledby="eng-h">
+      <h2 id="eng-h" className="h2">How this forecast was made</h2>
+      <ol className="mt-4 grid gap-2 text-sm sm:grid-cols-5">
         {STAGES.map((s, i) => (
-          <li key={s} className="flex items-center gap-2">
-            <span className="rounded bg-slate-100 px-2 py-1">{s}</span>
-            {i < STAGES.length - 1 && <span aria-hidden>&rarr;</span>}
+          <li key={s} className="rounded-lg bg-mist px-3 py-2">
+            <span className="num block text-xs text-ink-faint">Step {i + 1}</span>
+            {s}
           </li>
         ))}
       </ol>
       {rows.length > 0 ? (
-        <dl className="mt-3 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+        <dl className="mt-4 grid gap-x-8 text-sm sm:grid-cols-2">
           {rows.map(([k, val]) => (
-            <div key={k} className="flex justify-between gap-3 border-b border-slate-100 py-0.5">
-              <dt className="text-slate-500">{k}</dt><dd className="text-right font-mono">{val}</dd>
+            <div key={k} className="flex justify-between gap-3 border-b border-line py-1.5">
+              <dt className="text-ink-faint">{k}</dt><dd className="num text-right">{val}</dd>
             </div>
           ))}
         </dl>
       ) : (
-        <p className="mt-3 text-sm text-slate-500">Generate a forecast to see run details.</p>
+        <p className="mt-4 text-sm text-ink-faint">Run a forecast to see its data source and timings.</p>
       )}
-      <p className="mt-3 text-sm">
+      <p className="mt-4 text-sm">
         <a className="link" href={REPORT} target="_blank" rel="noreferrer">Model evaluation report (docs/MODEL_EVALUATION.md)</a>
       </p>
     </section>

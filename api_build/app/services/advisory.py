@@ -83,7 +83,7 @@ def _payload(fc: ForecastResponse) -> str:
 
 def llm_advisory(fc: ForecastResponse, s: Settings, client: httpx.Client | None = None) -> Advisory:
     """Raises on any failure; caller falls back."""
-    body = {"model": s.llm_model, "temperature": 0.3, "response_format": {"type": "json_object"},
+    body = {"model": s.llm_model, "response_format": {"type": "json_object"},
             "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": _payload(fc)}]}
     url = s.llm_base_url.rstrip("/") + "/chat/completions"
     headers = {"Authorization": f"Bearer {s.llm_api_key}"}
