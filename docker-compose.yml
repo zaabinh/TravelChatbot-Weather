@@ -1,0 +1,20 @@
+# Local integration: docker compose up --build  (API :8000, UI :3000)
+services:
+  backend:
+    build: .
+    ports: ["8000:8000"]
+    environment:
+      ALLOWED_ORIGINS: http://localhost:3000
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://mkp-api.fptcloud.com/v1}
+      LLM_MODEL: ${LLM_MODEL:-Qwen2.5-VL-7B-Instruct}
+    mem_limit: 512m
+  frontend:
+    image: node:24-alpine
+    working_dir: /app
+    volumes: ["./frontend:/app", "/app/node_modules", "/app/.next"]  # keep container deps off the host
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: http://localhost:8000
+    command: sh -c "npm ci && npm run build && npm start"
+    ports: ["3000:3000"]
+    depends_on: [backend]

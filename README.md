@@ -1,137 +1,206 @@
-# Weather Forecasting Module
+# TravelGO — Weather Forecasting & AI Travel Advisory
 
-Multi-model ML system for Vietnamese weather prediction using ensemble methods and feature engineering.
+Daily weather forecasts (1–7 days) for 63 Vietnamese provinces with machine-learning models, deterministic
+travel insights, and an LLM travel advisory with a rule-based fallback — served by FastAPI and shown in a
+Next.js demo.
 
-## Overview
+## Live demo
 
-- **6 weather predictions**: Temperature (min/max), rainfall, humidity, wind speed, weather code
-- **63 Vietnamese locations** with 112K+ historical records
-- **8 ML models** with voting ensemble (74.38% F1-Score)
-- **Centralized data/model storage**: `ML_approach/data/` and `ML_approach/saved_models/`
+| | URL | Status |
+|---|---|---|
+| Frontend (Vercel) | https://travelchatbot-weather.vercel.app | planned — not deployed yet |
+| API (Render Free) | https://travelgo-weather-api.onrender.com | planned — not deployed yet |
+| API docs | https://travelgo-weather-api.onrender.com/docs | planned — not deployed yet |
 
-## Pipeline
+The API runs on a free instance that sleeps when idle; the first request after a pause takes about 2–3 minutes
+(see [cold start](#limitations)).
+
+## Relationship to the TravelGO team project
+
+This repository is an individual refactor of the weather-forecasting module of the team project
+[NhanTrannn/TravelGO](https://github.com/NhanTrannn/TravelGO).
+
+- **My role in the team project (2025, Machine Learning Engineer):**
+  - Developed an end-to-end weather forecasting pipeline covering 63 Vietnamese provincial-level locations, from
+    API-based data collection to model training and application integration.
+  - Engineered temporal, lag, rolling statistical and geographical features for regional machine-learning models.
+  - Integrated weather predictions into dynamic LLM prompts to generate context-aware travel recommendations and
+    personalized itineraries.
+- **This repository:** an audit of the module and a remediation of its ML pipeline and serving stack
+  ([what changed](#what-was-fixed)).
+
+## What was fixed
+
+The audit found that the original evaluation could not be trusted. Details and numbers are in
+[docs/MODEL_EVALUATION.md](docs/MODEL_EVALUATION.md).
+
+| Problem in the original module | Fix |
+|---|---|
+| Target leakage: rolling stats included the current day and `change = t − t₋₁`, so `t = lag_1 + change` (R² = 0.9999999998) | Features use only days before the forecast date; leakage tests |
+| Model selection on the test year; MAE multiplied by 100 | Chronological train / validation / test; metrics in physical units |
+| Serving ignored the gap between the last observation and the requested date | Recursive forecasting from the latest observations (live) |
+| Terrain flags always 0 at inference (label mismatch); off-by-one dates (UTC vs local) | One shared feature implementation for training and serving |
+| Wind labelled m/s (it is daily max wind in km/h) | Units carried in the model manifest and API responses |
+| 3.7 GB of per-zone RandomForest pickles, not in version control | 7 global models, 4.4 MB bundle with sha256-verified manifest |
+| Module built LLM prompts but did not call or validate an LLM (Vietnamese only); obsolete docs; duplicate datasets | English demo, LLM advisory with validated output and fallback, one canonical dataset |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    U[Browser] -->|HTTPS| FE[Next.js demo<br/>Vercel]
+    FE -->|REST /api/v1| API[FastAPI<br/>Docker on Render]
+    API -->|recent observations| OM[(Open-Meteo<br/>archive API)]
+    API --> ML[weather_ml<br/>features + recursive forecast]
+    ML --> B[(models/v1<br/>4.4 MB bundle)]
+    API --> INS[Deterministic insights]
+    INS --> LLM{LLM configured<br/>and answering?}
+    LLM -->|yes| G[OpenAI-compatible<br/>chat completions]
+    LLM -->|no| RB[Rule-based advisory]
+```
+
+- **Live mode:** fetches the last 31 days of observations for the location, then forecasts the next 1–7 days.
+- **Backtest mode:** replays an issue date in 2025 from the packaged dataset and shows predictions next to what was
+  observed, with absolute errors.
+- The LLM only receives the structured forecast and the deterministic insights. Its JSON output is validated with
+  Pydantic. If there is no key, a timeout, an HTTP error or invalid output, the API returns the rule-based advisory with
+  `source: "rule_based"` and the reason. Forecasting never depends on the LLM.
+
+## Machine-learning pipeline
+
+```mermaid
+flowchart LR
+    D[(Open-Meteo daily data<br/>63 provinces, 2021–2025)] --> F[build_features<br/>lags, shifted rolling stats,<br/>calendar, site, climatology]
+    F --> S{Chronological split}
+    S -->|2021–2023| TR[Train candidates<br/>Ridge, HistGradientBoosting]
+    S -->|2024| VA[Select per target]
+    VA --> RF[Refit on 2021–2024]
+    RF --> TE[Test once on 2025<br/>recursive 1–7 days vs baselines]
+    RF --> BUNDLE[(models/v1)]
+```
+
+- **Data:** 63 locations × 1,827 days (2021-01-01 → 2026-01-01), 7 targets: mean, min and max temperature,
+  humidity, rain, daily max wind (km/h) and cloud cover. No missing values.
+- **Features:** 102 columns. The row for day *d* uses only observations before *d*, plus calendar, site
+  information and a climatology fitted on training years only.
+- **Models:** one global model per target. Ridge was selected for `temp_min`; HistGradientBoosting for the others
+  (log1p target for rain).
+- **Evaluation:** 359 forecast origins × 63 locations in 2025. Each multi-day forecast feeds on its own predictions,
+  never on later observations. Compared with persistence, climatology and a 7-day moving average.
+
+## Results (test year 2025)
+
+MAE of the ML model vs the best simple baseline at each horizon. Full tables, per-zone, per-season, rainfall and
+extremes analysis: [docs/MODEL_EVALUATION.md](docs/MODEL_EVALUATION.md).
+
+| Target | Day 1: model / best baseline | Day 3: model / best baseline | Day 7: model / best baseline |
+|---|---|---|---|
+| temp (°C) | **0.67** / 0.79 | **1.18** / 1.25 | 1.37 / **1.26** |
+| temp_min (°C) | **0.70** / 0.88 | **1.16** / 1.27 | 1.32 / **1.28** |
+| temp_max (°C) | **1.13** / 1.29 | **1.64** / 1.70 | 1.79 / **1.70** |
+| humidity (%) | **3.56** / 3.96 | **5.28** / 5.59 | **5.55** / 5.61 |
+| rain (mm) | **4.80** / 5.84 | **5.41** / 5.83 | **5.40** / 5.84 |
+| wind (km/h) | **2.83** / 3.27 | **3.37** / 3.43 | 3.48 / **3.44** |
+| cloud cover (%) | **13.8** / 14.5 | 18.5 / **18.1** | 19.2 / **18.0** |
+
+- The models beat every baseline on day 1. By day 7, climatology is better for temperature, wind and cloud cover:
+  errors accumulate in the recursive forecast. The demo shows days 4–7 but they should be read as near-climatology
+  guidance.
+- With the original leaky features the same test gives MAE 0.000035 °C and R² = 0.9999999998, which is an arithmetic
+  identity, not forecasting skill. The corrected day-1 temperature R² is 0.94.
+
+## Technology
+
+Python 3.13 · pandas · NumPy · scikit-learn · FastAPI · httpx · pytest · Next.js 16 · React 19 · TypeScript ·
+Tailwind CSS · Docker · GitHub Actions · Render · Vercel
+
+## Repository layout
 
 ```
-1. Data Generation          2. Feature Engineering      3. Model Training
-   └─ data_generating.ipynb    └─ 42 engineered features  └─ 8 ML models
-      (fetch from API)            (time, rolling, lags)     (regression + classification)
-            ↓                            ↓                           ↓
-      weather_vn_2125.csv          Feature vectors            Scaler + Model files
-                                                                     ↓
-4. Model Evaluation        5. Inference (API)
-   └─ model_evaluation.ipynb  └─ main.py (FastAPI)
-      (metrics, plots)            (7 endpoints for predictions)
+weather_ml/         shared package: data loading, features, recursive forecast, artifact bundle, fast predictors
+model_build/        train.py (training + evaluation), exploration and data-collection notebooks
+models/v1/          released model bundle (manifest with sha256, metrics.json)
+data/               canonical dataset (Open-Meteo daily data, location metadata)
+api_build/app/      FastAPI service (config, schemas, forecast / insight / advisory services)
+frontend/           Next.js demo
+tests/              leakage, schema and fast-path equivalence tests
+docs/               MODEL_EVALUATION.md and figures
 ```
 
-## Quick Start
+## Quick start
+
+Backend (from the repository root):
 
 ```bash
-# 1. Install dependencies
-pip install -r ML_approach/requirements.txt
-
-# 2. Train a model (e.g., rainfall prediction)
-jupyter notebook ML_approach/model_train/rain_sum_prediction.ipynb
-
-# 3. Start API server
-python ML_approach/main.py
-
-# 4. Make predictions
-curl http://localhost:8000/docs
+pip install -r api_build/requirements-dev.txt
+python -m pytest tests api_build/tests -q
+uvicorn api_build.app.main:app --port 8000        # http://localhost:8000/docs
 ```
 
-## Project Structure
+Frontend:
 
-```
-WeatherForecastingModule/
-├── data/                                      # Raw datasets (root level)
-│   ├── weather_vn_2125.csv                   # Main weather data (112K+ records)
-│   └── geographical_information.csv           # Location info (63 Vietnamese cities)
-│
-├── data_exploring.ipynb                       # Data exploration notebook
-├── data_generating.ipynb                      # Data fetching from Open-Meteo API
-│
-└── ML_approach/                               # Main ML pipeline & API
-    ├── config.py                              # Configuration settings
-    ├── main.py                                # FastAPI application (7 endpoints)
-    ├── quick_test.py                          # Quick model testing script
-    ├── test_service.py                        # Service-level tests
-    ├── .env.example                           # Environment variables template
-    ├── requirements.txt                       # Python dependencies
-    │
-    ├── data/                                  # Symlink to root data/
-    ├── saved_models/                          # Trained models & scalers
-    │   ├── scaler_*.pkl                       # Feature scalers (7 models)
-    │   ├── model_*.pkl                        # Trained ML models (7 models)
-    │   └── meta_*.pkl                         # Model metadata (7 models)
-    │
-    ├── schemas/                               # Pydantic data models
-    │   ├── __init__.py
-    │   └── request_response.py                # API request/response schemas
-    │
-    ├── services/                              # Business logic
-    │   ├── __init__.py
-    │   └── weather_service.py                 # ML inference logic (predictions)
-    │
-    ├── utils/                                 # Utility functions
-    │   ├── __init__.py
-    │   └── validation.py                      # Input validation
-    │
-    ├── document/                              # Documentation
-    │   ├── API.md                             # API endpoint details
-    │   ├── DATA.md                            # Dataset description
-    │   ├── MODELS.md                          # Model specifications & performance
-    │   └── RUNNING.md                         # Setup & execution guide
-    │
-    ├── model_train/                           # Individual model training notebooks
-    │   ├── rain_sum_prediction.ipynb          # Rainfall regression (R² ≈ 0.9999)
-    │   ├── temp_min_prediction.ipynb          # Min temperature regression
-    │   ├── temp_max_prediction.ipynb          # Max temperature regression
-    │   ├── temp_prediction.ipynb              # Average temperature regression
-    │   ├── wind_speed_prediction.ipynb        # Wind speed regression
-    │   ├── humidity_prediction.ipynb          # Humidity regression
-    │   └── weather_code_classification.ipynb  # Weather classification (74.38% F1)
-    │
-    ├── test/                                  # Testing suite
-    │   ├── verify_setup.py                    # Verify environment setup
-    │   ├── test_api.py                        # API endpoint tests
-    │   ├── test.ipynb                         # Manual testing notebook
-    │   └── examples.py                        # Usage examples
-    │
-    ├── notebook_generating_scripts/           # Utilities for notebook generation
-    │   ├── create_notebooks.py
-    │   └── create_classification_notebook.py
-    │
-    ├── model_evaluation.ipynb                 # Comprehensive model evaluation
-    └── README.md                              # ML_approach specific readme
+```bash
+cd frontend
+npm ci
+cp .env.example .env.local                        # NEXT_PUBLIC_API_BASE_URL=http://localhost:8000
+npm run dev                                       # http://localhost:3000
 ```
 
-## Models
+Both with Docker: `docker compose up --build`.
 
-| Model | Type | Target | Performance |
-|-------|------|--------|-------------|
-| XGBoost + RF + GB Ensemble | Classification | Weather Code | 74.38% F1-Score |
-| Random Forest + XGBoost | Regression | Rainfall | R² ≈ 0.9999 |
-| Random Forest + XGBoost | Regression | Temperature (Min/Max/Avg) | High R² |
-| Random Forest + XGBoost | Regression | Humidity | High R² |
-| Random Forest + XGBoost | Regression | Wind Speed | High R² |
+Retrain (about 48 minutes on a laptop, writes `models/v1` and `docs/figures`):
 
-## Key Features
+```bash
+pip install -r model_build/requirements-train.txt
+python model_build/train.py --out models/v1
+```
 
-- ✅ **Data Pipeline**: Fetch → Generate → Explore → Engineer
-- ✅ **Feature Engineering**: 42 engineered features (time, rolling stats, lags, interactions)
-- ✅ **Multi-Model Approach**: 8 algorithms with voting ensemble
-- ✅ **FastAPI Server**: 7 prediction endpoints + auto-generated docs
-- ✅ **Validated I/O**: Request validation + error handling
-- ✅ **Centralized Storage**: All models/scalers in `ML_approach/saved_models/`
+## API
 
-## Important Notes
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/health` | Liveness (no model access) |
+| GET | `/ready` | 200 once the model bundle is loaded and verified, 503 while loading or on failure |
+| GET | `/api/v1/locations` | Supported locations |
+| GET | `/api/v1/model` | Model version, data cutoff, horizons, backtest window, per-target test metrics |
+| POST | `/api/v1/forecast` | `{location, mode: live \| backtest, days: 1–7, issue_date?}` → daily forecast + insights + timing |
+| POST | `/api/v1/advisory` | Same body → forecast + travel advisory (LLM or rule-based) |
 
-- Data paths in notebooks use `../data/` and `../saved_models/` (relative to `model_train/` folder)
-- All trained models saved to centralized `ML_approach/saved_models/` directory
-- Weather classification uses class mapping for non-sequential codes (0,1,2,3,51,53,55,61,63,65)
-- Root-level `data/` folder contains raw datasets used by all notebooks
-- For detailed information, see documentation in `ML_approach/document/`
+Errors use `{"error": {"code", "message"}}`. The service rate-limits per client IP, allows 2 forecasts at a time
+(others wait up to 10 s), and has a 30 s request deadline.
 
----
+## Deployment
 
-**Status**: ✅ Production Ready | **Version**: 1.0.0
+**Backend on Render (free plan):** create a Blueprint from this repository (`render.yaml`, Docker runtime,
+health check `/health`). Set `LLM_API_KEY` in the dashboard to enable the LLM advisory. `render.yaml` uses FPT AI
+Marketplace (`Qwen2.5-VL-7B-Instruct` at `https://mkp-api.fptcloud.com/v1`); any OpenAI-compatible endpoint works by
+changing `LLM_BASE_URL` and `LLM_MODEL`. Without a key the advisory is rule-based.
+
+**Frontend on Vercel:** import the repository with root directory `frontend`. `frontend/.env.production` points the
+build at `https://travelgo-weather-api.onrender.com`. The API allows the origin
+`https://travelchatbot-weather.vercel.app` (`ALLOWED_ORIGINS`).
+
+**CI** (`.github/workflows/ci.yml`): Python tests (including leakage and fast-path equivalence tests), frontend
+type-check, lint and build, Docker build and a smoke test (`/ready` plus a backtest forecast). Training never runs
+in CI.
+
+Resource check with Render-Free-like limits (`docker run --memory=512m --cpus=0.1`, laptop, Docker Desktop):
+image 683 MB, memory 155–175 MiB, about 2 s per warm 7-day forecast, `/ready` after about 130 s. These are local
+measurements, not measurements on Render.
+
+## Limitations
+
+- **Cold start:** at 0.1 CPU, importing pandas, scikit-learn and FastAPI takes about 2 minutes. The API opens its
+  port first and the UI waits on `/ready` with a visible notice.
+- **Forecast skill:** limited beyond day 2–3; no numerical weather prediction input, so typhoons, fronts and heavy
+  rain are not anticipated; heavy-rain days and heat extremes are under-predicted. Point forecasts only, with no
+  uncertainty estimate.
+- **Data:** "observed" values are Open-Meteo reanalysis data, not station measurements; the most recent days in
+  live mode may be preliminary. The deployed models are trained on 2021–2024 and evaluated on one test year (2025).
+
+## Future work
+
+- Blend forecasts toward climatology by horizon (weights fitted on validation) to fix days 4–7.
+- Prediction intervals (quantile models) and a rain-occurrence classifier.
+- Scheduled retraining that includes 2025 data, with the same chronological protocol.
+- Lighter serving dependencies (export the trees, drop scikit-learn from the image) to shorten cold starts.

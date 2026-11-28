@@ -1,94 +1,77 @@
-/**
- * API client utilities for communicating with the Next.js API Gateway
- */
+export const API_BASE = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000").replace(/\/$/, "");
 
-import axios, { AxiosInstance } from "axios";
-import { PredictionResponse, ChatResponse, ChatMessage } from "@/types";
+export type Metrics = Record<string, number>;
+export interface Loc { name: string; lat: number; lon: number; terrain: string; climate_zone: string }
+export interface ModelInfo {
+  model_version: string;
+  created_at: string;
+  data_cutoff: string;
+  supported_horizons: number[];
+  backtest_window: { start: string; end: string };
+  targets: Record<string, { algorithm?: string; unit?: string; test_mae_h1?: number; baseline_mae_h1?: number }>;
+  evaluation_report_url?: string;
+}
+export interface Insight {
+  comfort_level: string;
+  travel_score: number;
+  outdoor_friendly: boolean;
+  positives: string[];
+  risks: { severity: number; label: string }[];
+}
+export interface Day {
+  date: string;
+  horizon: number;
+  predicted: Metrics;
+  observed: Metrics | null;
+  insight: Insight;
+}
+export interface Forecast {
+  location: Loc;
+  mode: "live" | "backtest";
+  issue_date: string;
+  history_source: string;
+  model_version: string;
+  units: Record<string, string>;
+  days: Day[];
+  timing_ms: Record<string, number>;
+}
+export interface Advisory {
+  source: "llm" | "rule_based";
+  llm_model: string | null;
+  fallback_reason: string | null;
+  suitability: "good" | "fair" | "poor";
+  summary: string;
+  risks: string[];
+  recommended_activities: string[];
+  avoid_activities: string[];
+  outfit: string[];
+  tips: string[];
+}
+export interface AdvisoryResponse { forecast: Forecast; advisory: Advisory; timing_ms: Record<string, number> }
+export interface ForecastRequest { location: string; mode: "live" | "backtest"; days: number; issue_date?: string }
 
-class APIClient {
-  private client: AxiosInstance;
-
-  constructor() {
-    this.client = axios.create({
-      baseURL: process.env.NEXT_PUBLIC_API_BASE || "http://localhost:3000/api",
-      timeout: 10000,
-      headers: {
-        "Content-Type": "application/json",
-      },
-    });
-  }
-
-  /**
-   * Predict weather and get travel advice for a location and date
-   */
-  async predictWeather(location: string, dateText: string): Promise<PredictionResponse> {
-    try {
-      const response = await this.client.post<PredictionResponse>("/weather/predict", {
-        location,
-        date_text: dateText,
-      });
-      return response.data;
-    } catch (error) {
-      throw this.handleError(error);
-    }
-  }
-
-  /**
-   * Send a chat message and get a response
-   */
-  async sendChatMessage(
-    message: string,
-    context?: { location?: string; date?: string }
-  ): Promise<ChatResponse> {
-    try {
-      const response = await this.client.post<ChatResponse>("/chat", {
-        message,
-        context,
-      });
-      return response.data;
-    } catch (error) {
-      throw this.handleError(error);
-    }
-  }
-
-  /**
-   * Get weather data only (without advice)
-   */
-  async getWeather(location: string, dateText: string) {
-    try {
-      const response = await this.client.get("/weather", {
-        params: { location, date_text: dateText },
-      });
-      return response.data;
-    } catch (error) {
-      throw this.handleError(error);
-    }
-  }
-
-  /**
-   * Health check for API
-   */
-  async healthCheck(): Promise<{ status: string }> {
-    try {
-      const response = await this.client.get<{ status: string }>("/health");
-      return response.data;
-    } catch (error) {
-      throw this.handleError(error);
-    }
-  }
-
-  private handleError(error: any): Error {
-    if (axios.isAxiosError(error)) {
-      if (error.response) {
-        return new Error(
-          error.response.data?.error || `API error: ${error.response.status}`
-        );
-      } else if (error.request) {
-        return new Error("No response from API. Is the server running?");
-      }
-    }
-    return error instanceof Error ? error : new Error("Unknown error occurred");
+export class ApiError extends Error {
+  constructor(public code: string, message: string) {
+    super(message);
   }
 }
 
-export const apiClient = new APIClient();
+export async function api<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(API_BASE + path, {
+      method: body ? "POST" : "GET",
+      headers: body ? { "Content-Type": "application/json" } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+      signal,
+    });
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "AbortError") throw e;
+    throw new ApiError("network_error", `Cannot reach the API at ${API_BASE}.`);
+  }
+  if (!res.ok) {
+    const j = await res.json().catch(() => null);
+    throw new ApiError(j?.error?.code ?? `http_${res.status}`, j?.error?.message ?? `Request failed (HTTP ${res.status}).`);
+  }
+  return res.json();
+}

@@ -1,9 +1,13 @@
-/.cache.sqlite
-/__pycache__
-/.venv
-/temp
-.pytest_cache
-__pycache__
+.venv/
+__pycache__/
+.pytest_cache/
+*.sqlite
+.cache/
+temp/
+.env
 
+# legacy leaky RandomForest pickles (3.7 GB, superseded by models/)
+**/saved_models/
+**/data/best_time.json
 *.pkl
-*.json
+.playwright-mcp/

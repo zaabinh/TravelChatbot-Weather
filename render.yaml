@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: travelgo-weather-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: ALLOWED_ORIGINS
+        value: https://travelchatbot-weather.vercel.app
+      - key: LLM_API_KEY
+        sync: false
+      - key: LLM_BASE_URL
+        value: https://mkp-api.fptcloud.com/v1
+      - key: LLM_MODEL
+        value: Qwen2.5-VL-7B-Instruct
+      - key: MODEL_DIR
+        value: models/v1
+      - key: MAX_CONCURRENT_INFERENCE
+        value: "2"

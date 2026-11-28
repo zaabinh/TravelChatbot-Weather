@@ -1,105 +1,39 @@
-"""
-Backend configuration and settings
-"""
-from typing import List
+"""Env-driven settings. Read at app creation, no side effects on import."""
 import os
-from dotenv import load_dotenv
+from dataclasses import dataclass, field
 
-# Load environment variables
-load_dotenv()
 
-# =====================================================
-# Server Configuration
-# =====================================================
-HOST = os.getenv("API_HOST", "0.0.0.0")
-PORT = int(os.getenv("API_PORT", 8000))
-DEBUG = os.getenv("DEBUG", "False").lower() == "true"
+@dataclass(frozen=True)
+class Settings:
+    model_dir: str = "models/v1"
+    allowed_origins: tuple = ("http://localhost:3000",)
+    llm_api_key: str = ""
+    llm_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
+    llm_model: str = "gemini-2.5-flash"
+    llm_timeout_s: float = 15.0
+    rate_limit_per_min: int = 30
+    history_ttl_s: int = 3600
+    history_timeout_s: float = 8.0
+    max_concurrent_inference: int = 2
+    busy_wait_s: float = 10.0  # queue short bursts; a 7-day forecast takes ~2 s at 0.1 CPU
+    request_timeout_s: float = 30.0
+    evaluation_report_url: str = ""
 
-# =====================================================
-# CORS Configuration
-# =====================================================
-ALLOWED_ORIGINS = os.getenv(
-    "ALLOWED_ORIGINS",
-    "http://localhost:3000,http://localhost:8000,http://localhost:5000"
-).split(",")
-
-# =====================================================
-# Model Configuration
-# =====================================================
-MODELS_DIR = os.getenv("MODELS_DIR", "saved_models")
-METADATA_DIR = os.getenv("METADATA_DIR", "metadata")
-
-# =====================================================
-# Logging Configuration
-# =====================================================
-LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
-LOG_FILE = os.getenv("LOG_FILE", "logs/api.log")
-
-# =====================================================
-# Prediction Configuration
-# =====================================================
-MIN_PREDICTION_DATE = "2021-01-01"
-MAX_PREDICTION_DATE = "2025-11-30"
-
-# Weather variables
-WEATHER_TARGETS = [
-    "temp",
-    "temp_max",
-    "temp_min",
-    "humidity",
-    "rain_sum",
-    "wind_speed",
-    "cloud_cover"
-]
-
-# Climate zones
-CLIMATE_ZONES = [
-    "red_river_delta",
-    "northeast",
-    "northwest",
-    "north_central",
-    "central_highlands",
-    "south_central_coast",
-    "southern"
-]
-
-# =====================================================
-# Feature Configuration
-# =====================================================
-# Features per target (will be loaded from metadata)
-FEATURE_SETS = {
-    # Will be dynamically populated from metadata files
-}
-
-# =====================================================
-# Validation Configuration
-# =====================================================
-TEMPERATURE_MIN = -10.0
-TEMPERATURE_MAX = 50.0
-HUMIDITY_MIN = 0
-HUMIDITY_MAX = 100
-RAINFALL_MIN = 0.0
-RAINFALL_MAX = 500.0
-WIND_SPEED_MIN = 0.0
-WIND_SPEED_MAX = 100.0
-CLOUD_COVER_MIN = 0
-CLOUD_COVER_MAX = 100
-
-# =====================================================
-# Service Configuration
-# =====================================================
-ENABLE_LLM_FEATURES = os.getenv("ENABLE_LLM_FEATURES", "true").lower() == "true"
-OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://localhost:11434")
-OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
-
-# =====================================================
-# Cache Configuration
-# =====================================================
-ENABLE_CACHE = os.getenv("ENABLE_CACHE", "true").lower() == "true"
-CACHE_TTL = int(os.getenv("CACHE_TTL", 3600))  # 1 hour
-
-print(f"✓ Configuration loaded from environment")
-print(f"  Host: {HOST}:{PORT}")
-print(f"  Debug: {DEBUG}")
-print(f"  Models dir: {MODELS_DIR}")
-print(f"  Allowed origins: {len(ALLOWED_ORIGINS)} sources")
+    @classmethod
+    def from_env(cls) -> "Settings":
+        e = os.environ.get
+        origins = tuple(o.strip() for o in e("ALLOWED_ORIGINS", "http://localhost:3000").split(",") if o.strip())
+        return cls(
+            model_dir=e("MODEL_DIR", cls.model_dir),
+            allowed_origins=origins,
+            llm_api_key=e("LLM_API_KEY", ""),
+            llm_base_url=e("LLM_BASE_URL", cls.llm_base_url),
+            llm_model=e("LLM_MODEL", cls.llm_model),
+            llm_timeout_s=float(e("LLM_TIMEOUT_S", cls.llm_timeout_s)),
+            rate_limit_per_min=int(e("RATE_LIMIT_PER_MIN", cls.rate_limit_per_min)),
+            history_ttl_s=int(e("HISTORY_TTL_S", cls.history_ttl_s)),
+            history_timeout_s=float(e("HISTORY_TIMEOUT_S", cls.history_timeout_s)),
+            max_concurrent_inference=int(e("MAX_CONCURRENT_INFERENCE", cls.max_concurrent_inference)),
+            request_timeout_s=float(e("REQUEST_TIMEOUT_S", cls.request_timeout_s)),
+            evaluation_report_url=e("EVALUATION_REPORT_URL", ""),
+        )
